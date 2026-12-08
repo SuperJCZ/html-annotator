@@ -1,0 +1,8 @@
+# 工作用的报告文件不要上传，只保留工具本身和示例
+*.html
+*.htm
+!HTML批注工具.html
+!示例报告.html
+
+.DS_Store
+Thumbs.db

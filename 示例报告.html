@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>11月保险业务周报（示例）</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: #888; margin-bottom: 22px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .kpi-card { background: #fff; border-radius: 10px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .kpi-card .label { color: #888; font-size: 13px; }
+  .kpi-card .value { font-size: 26px; font-weight: 700; margin: 6px 0 2px; }
+  .kpi-card .delta { font-size: 12px; }
+  .up { color: #e5484d; } .down { color: #2fa36b; }
+  .panel { background: #fff; border-radius: 10px; padding: 16px 18px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .panel h2 { font-size: 16px; margin: 0 0 12px; }
+  #trend { height: 320px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #eee; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #888; font-weight: 500; }
+  .conclusion li { margin-bottom: 6px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>11月保险业务周报</h1>
+  <div class="sub">数据范围：2026-11-01 至 2026-11-30 · 口径：支付成功保单</div>
+
+  <div class="kpis">
+    <div class="kpi-card" id="kpi-gmv">
+      <div class="label">保费 GMV</div>
+      <div class="value">1.28 亿</div>
+      <div class="delta up">环比 +12.4%</div>
+    </div>
+    <div class="kpi-card" id="kpi-orders">
+      <div class="label">投保单量</div>
+      <div class="value">42.6 万</div>
+      <div class="delta up">环比 +8.1%</div>
+    </div>
+    <div class="kpi-card" id="kpi-cvr">
+      <div class="label">详情页转化率</div>
+      <div class="value">3.42%</div>
+      <div class="delta down">环比 -0.3pp</div>
+    </div>
+    <div class="kpi-card" id="kpi-arpu">
+      <div class="label">件均保费</div>
+      <div class="value">300.5 元</div>
+      <div class="delta up">环比 +4.0%</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>月度保费趋势</h2>
+    <div id="trend"></div>
+  </div>
+
+  <div class="panel">
+    <h2>分险种表现</h2>
+    <table>
+      <thead>
+        <tr><th>险种</th><th>保费（万）</th><th>单量（万）</th><th>转化率</th><th>环比</th></tr>
+      </thead>
+      <tbody id="tbl"></tbody>
+    </table>
+  </div>
+
+  <div class="panel conclusion">
+    <h2>核心结论</h2>
+    <ul>
+      <li>保费 GMV 环比增长 12.4%，主要由医疗险大促拉动。</li>
+      <li>详情页转化率小幅下滑，需关注健告环节的流失。</li>
+      <li>件均保费提升，高客单的重疾险占比上升。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  const rows = [
+    ['医疗险', 5820, 24.1, '4.10%', '+15.2%'],
+    ['重疾险', 3960, 6.2, '2.35%', '+9.8%'],
+    ['意外险', 1650, 9.8, '5.02%', '+3.1%'],
+    ['寿险', 1370, 2.5, '1.12%', '-2.4%'],
+  ];
+  document.getElementById('tbl').innerHTML = rows.map(r =>
+    `<tr><td>${r[0]}</td><td>${r[1].toLocaleString()}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join('');
+
+  const chart = echarts.init(document.getElementById('trend'));
+  chart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['保费（万）', '单量（万）'] },
+    grid: { left: 50, right: 50, top: 40, bottom: 30 },
+    xAxis: { type: 'category', data: ['6月', '7月', '8月', '9月', '10月', '11月'] },
+    yAxis: [{ type: 'value', name: '保费' }, { type: 'value', name: '单量' }],
+    series: [
+      { name: '保费（万）', type: 'bar', data: [9800, 10200, 10900, 10500, 11400, 12800] },
+      { name: '单量（万）', type: 'line', yAxisIndex: 1, data: [34.2, 35.8, 37.1, 36.4, 39.4, 42.6] },
+    ],
+  });
+  window.addEventListener('resize', () => chart.resize());
+</script>
+</body>
+</html>

@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>HTML 批注工具</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --line:#e3e6eb; --text:#1f2329; --muted:#8a919c;
+  --accent:#2f6bff; --accent-weak:#e8efff; --warn:#f59e0b; --ok:#16a34a; --danger:#dc2626;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:13px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:var(--text);background:var(--bg)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;color:var(--text)}
+button:hover{border-color:#c5cad3}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.05)}
+button.danger{color:var(--danger)}
+button.ghost{border-color:transparent;background:transparent;padding:2px 6px;color:var(--muted)}
+button.ghost:hover{color:var(--text);background:#f0f2f5}
+button:disabled{opacity:.45;cursor:not-allowed}
+kbd{font:11px ui-monospace,Consolas,monospace;background:#f0f2f5;border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:4px;color:var(--muted)}
+textarea,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%;outline:none;background:#fff}
+textarea:focus,input:focus{border-color:var(--accent)}
+.muted{color:var(--muted)}
+
+#app{display:grid;grid-template-rows:auto 1fr;height:100%}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-weight:600;font-size:14px;margin-right:4px}
+#fileName{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modes{display:flex;gap:0;margin-left:8px;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.modes button{border:0;border-radius:0;border-right:1px solid var(--line);padding:5px 12px}
+.modes button:last-child{border-right:0}
+.modes button.on{background:var(--accent-weak);color:var(--accent);font-weight:600}
+#status{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+#saveState{font-size:12px}
+#saveState.ok{color:var(--ok)} #saveState.warn{color:var(--warn)}
+
+main{display:grid;grid-template-columns:1fr 360px;min-height:0}
+#stage{position:relative;min-height:0;overflow:hidden;background:#fff}
+#frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#lasso{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+body.mode-lasso #lasso{pointer-events:auto;cursor:crosshair}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);z-index:6;background:var(--bg)}
+#empty .drop{border:2px dashed #cfd4dc;border-radius:12px;padding:40px 60px;text-align:center;background:#fff}
+#empty.over .drop{border-color:var(--accent);color:var(--accent)}
+#empty h2{margin:0 0 6px;font-size:18px;color:var(--text)}
+
+#pop{position:absolute;z-index:10;width:340px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(20,30,50,.18);padding:10px}
+#pop .ttl{font-weight:600;margin-bottom:2px;word-break:break-all}
+#pop .sub{color:var(--muted);font-size:12px;margin-bottom:6px;word-break:break-all}
+#pop .chart{background:#f5f8ff;border-radius:6px;padding:6px 8px;margin-bottom:6px;font-size:12px}
+#pop .targets{max-height:150px;overflow:auto;margin-bottom:6px;border:1px solid var(--line);border-radius:6px}
+#pop .targets div{display:flex;gap:6px;align-items:center;padding:3px 6px;border-bottom:1px solid #f0f2f5;font-size:12px}
+#pop .targets div:last-child{border-bottom:0}
+#pop .targets span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pop textarea{height:76px;resize:vertical}
+#pop .row{display:flex;gap:6px;margin-top:8px;align-items:center}
+#pop .row .sp{flex:1}
+
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+aside .scroll{flex:1;overflow:auto;padding:12px}
+aside h3{font-size:13px;margin:14px 0 8px;display:flex;align-items:center;gap:6px}
+aside h3:first-child{margin-top:0}
+aside h3 .sp{flex:1}
+aside .foot{padding:10px 12px;border-top:1px solid var(--line);display:flex;gap:8px}
+aside .foot button{flex:1;padding:7px}
+.ann{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px;background:#fff}
+.ann.focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-weak)}
+.ann .hd{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.ann .no{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;font-weight:600}
+.ann .where{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.ann .where:hover{color:var(--accent)}
+.ann textarea{height:54px;resize:vertical;font-size:12.5px}
+.ann .ops{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
+.chip{font-size:11px;border-radius:10px;padding:0 7px;line-height:18px;white-space:nowrap}
+.chip.open{background:#eef2ff;color:var(--accent)}
+.chip.sent{background:#f3f4f6;color:#6b7280}
+.chip.review{background:#fff7e6;color:#b45309}
+.chip.done{background:#ecfdf3;color:var(--ok)}
+.chip.lost{background:#fef2f2;color:var(--danger)}
+.ann.st-done{opacity:.55}
+.ann.st-review .no{background:var(--warn)}
+.ann.st-done .no{background:var(--ok)}
+.ann.st-sent .no{background:#9ca3af}
+.edit{font-size:12px;border-left:3px solid var(--ok);padding:3px 8px;margin-bottom:6px;background:#f6fef9;border-radius:0 6px 6px 0;word-break:break-all}
+.empty-hint{color:var(--muted);font-size:12px;padding:6px 0}
+.help{font-size:12px;color:var(--muted);background:#fafbfc;border:1px solid var(--line);border-radius:8px;padding:8px 10px;line-height:1.7}
+
+#modal{position:fixed;inset:0;background:rgba(15,20,30,.4);display:flex;align-items:center;justify-content:center;z-index:100}
+#modal .box{width:min(860px,92vw);height:min(720px,88vh);background:#fff;border-radius:12px;display:flex;flex-direction:column;padding:14px;gap:10px}
+#modal textarea{flex:1;font:12.5px/1.6 ui-monospace,Consolas,"Microsoft YaHei",monospace;resize:none}
+#modal .row{display:flex;gap:8px;align-items:center}
+#modal .row .sp{flex:1}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1f2329;color:#fff;padding:8px 14px;border-radius:8px;z-index:200;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:70vw}
+#toast.show{opacity:.95}
+[hidden]{display:none!important}
+</style>
+</head>
+<body class="mode-pick">
+<div id="app">
+  <header>
+    <span class="brand">HTML 批注</span>
+    <button id="btnOpen" class="primary">打开文件</button>
+    <span id="fileName" class="muted">未打开文件</span>
+    <span id="saveState"></span>
+    <div class="modes" id="modes">
+      <button data-mode="browse" title="正常浏览，可与页面交互">浏览<kbd>1</kbd></button>
+      <button data-mode="pick" title="点击元素添加批注">点选批注<kbd>2</kbd></button>
+      <button data-mode="lasso" title="画圈选中一片区域添加批注">圈选批注<kbd>3</kbd></button>
+      <button data-mode="text" title="点击文字直接修改，回车保存并写回文件">改文字<kbd>4</kbd></button>
+    </div>
+    <button id="btnUndo" title="撤销上一次直接修改（会写回文件）" disabled>撤销修改</button>
+    <span id="status" class="muted"></span>
+    <button id="btnDownload" hidden>下载修改后的文件</button>
+  </header>
+  <main>
+    <section id="stage">
+      <div id="empty">
+        <div class="drop">
+          <h2>把 AI 生成的 HTML 拖到这里</h2>
+          <div>或点击左上角「打开文件」</div>
+          <div style="margin-top:10px;font-size:12px">建议用 Chrome / Edge 打开本工具，这样改动可以直接写回原文件</div>
+        </div>
+      </div>
+      <iframe id="frame" title="preview"></iframe>
+      <canvas id="lasso"></canvas>
+      <div id="pop" hidden></div>
+    </section>
+    <aside>
+      <div class="scroll">
+        <h3>文件路径 <span class="muted" style="font-weight:normal;font-size:12px">（写进 prompt，按 AI 工作目录填）</span></h3>
+        <input id="pathInput" placeholder="例如 reports/月报.html">
+        <h3>批注 <span id="cnt" class="muted"></span><span class="sp"></span><button class="ghost" id="btnClearDone" hidden>清除已完成</button></h3>
+        <div id="list"></div>
+        <h3>已直接修改 <span class="muted" style="font-weight:normal;font-size:12px">（已写入文件）</span></h3>
+        <div id="edits"></div>
+        <h3>全局要求 <span class="muted" style="font-weight:normal;font-size:12px">（不针对具体元素）</span></h3>
+        <textarea id="globalNote" style="height:70px" placeholder="例如：整体换成蓝色系；所有金额保留两位小数"></textarea>
+        <h3>用法</h3>
+        <div class="help">
+          <b>2 点选</b>：点元素 → 写批注。弹框里可「↑ 父级」扩大范围<br>
+          <b>3 圈选</b>：按住鼠标画圈，自动识别圈内元素<br>
+          <b>4 改文字</b>：点文字直接改，<kbd>Enter</kbd> 保存写回，<kbd>Shift+Enter</kbd> 换行，<kbd>Esc</kbd> 取消<br>
+          点图表（ECharts / Chart.js）会自动带上图表和点击位置的信息<br>
+          AI 改完文件后，页面会自动刷新，已发送的批注变成「待验证」
+        </div>
+      </div>
+      <div class="foot">
+        <button id="btnPrompt" class="primary">生成 Prompt</button>
+      </div>
+    </aside>
+  </main>
+</div>
+<div id="modal" hidden>
+  <div class="box">
+    <div class="row"><b>修改 Prompt</b><span class="sp"></span><span class="muted" id="promptMeta"></span></div>
+    <textarea id="promptOut" spellcheck="false"></textarea>
+    <div class="row">
+      <span class="muted">可以先在这里改，再复制</span><span class="sp"></span>
+      <button id="btnClose">关闭</button>
+      <button id="btnCopy" class="primary">复制，并把这些批注标为「已发送」</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="fileInput" accept=".html,.htm,text/html" hidden>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ================================================================
+ * 状态
+ * ================================================================ */
+const S = {
+  handle: null,        // FileSystemFileHandle（能写回）
+  name: '',            // 文件名
+  src: '',             // 当前源码（干净版本，和磁盘一致）
+  idx: null,           // 源码索引
+  lastMod: 0,          // 磁盘文件最后修改时间
+  anns: [],            // 批注
+  edits: [],           // 已直接修改的记录
+  undo: [],            // 撤销栈 {src, anns, edits}
+  seq: 1,
+  mode: 'pick',
+  dirty: false,        // 无法写回时，内存里有未下载的改动
+};
+const $ = s => document.querySelector(s);
+const frame = $('#frame'), lassoCv = $('#lasso'), pop = $('#pop');
+const ATTR = 'data-hae';
+const UI_ATTRS = ['data-hae', 'data-hae-hl', 'data-hae-sel', 'data-hae-edit', 'data-hae-flash'];
+
+/* ================================================================
+ * 源码索引：扫描开始标签，记录位置，并给每个元素注入 data-hae="序号"
+ * 这样页面里点到的元素可以精确对应回源码的行号
+ * ================================================================ */
+const VOID = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
+const RAW = new Set('script style textarea title xmp iframe noembed noframes noscript plaintext'.split(' '));
+
+function indexSource(src) {
+  const elems = [], stack = [], ins = [];
+  const n = src.length;
+  const reEnd = /<\/([a-zA-Z][^\s\/>]*)[^>]*>/y;
+  const reName = /<([a-zA-Z][^\s\/>]*)/y;
+  let p = 0;
+  while (p < n) {
+    const lt = src.indexOf('<', p);
+    if (lt < 0) break;
+    if (src.startsWith('<!--', lt)) { const e = src.indexOf('-->', lt + 4); p = e < 0 ? n : e + 3; continue; }
+    const c = src[lt + 1] || '';
+    if (c === '!' || c === '?') { const e = src.indexOf('>', lt); p = e < 0 ? n : e + 1; continue; }
+    if (c === '/') {
+      reEnd.lastIndex = lt;
+      const m = reEnd.exec(src);
+      if (m) {
+        const name = m[1].toLowerCase();
+        let k = stack.length - 1;
+        while (k >= 0 && stack[k].tag !== name) k--;
+        if (k >= 0) {
+          for (let j = stack.length - 1; j > k; j--) { const e = stack[j]; e.closeStart = lt; e.end = lt; e.closed = false; }
+          const e = stack[k]; e.closeStart = lt; e.end = reEnd.lastIndex; e.closed = true;
+          stack.length = k;
+        }
+        p = reEnd.lastIndex;
+      } else p = lt + 1;
+      continue;
+    }
+    if (/[a-zA-Z]/.test(c)) {
+      reName.lastIndex = lt;
+      const m = reName.exec(src);
+      const name = m[1].toLowerCase();
+      const nameEnd = reName.lastIndex;
+      let q = nameEnd, quote = null, prev = '';
+      while (q < n) {
+        const ch = src[q];
+        if (quote) { if (ch === quote) quote = null; }
+        else if ((ch === '"' || ch === "'") && prev === '=') quote = ch;
+        else if (ch === '>') break;
+        if (!/\s/.test(ch)) prev = ch;
+        q++;
+      }
+      const tagEnd = Math.min(q + 1, n);
+      const selfClose = src[q - 1] === '/';
+      const el = { i: elems.length, tag: name, start: lt, tagEnd, closeStart: null, end: tagEnd, closed: false,
+                   isVoid: VOID.has(name) || selfClose, parent: stack.length ? stack[stack.length - 1].i : -1 };
+      elems.push(el);
+      ins.push([nameEnd, ` ${ATTR}="${el.i}"`]);
+      if (el.isVoid) { el.closed = true; p = tagEnd; continue; }
+      if (RAW.has(name)) {
+        const re = new RegExp('</' + name + '\\s*>', 'ig');
+        re.lastIndex = tagEnd;
+        const mm = re.exec(src);
+        if (mm) { el.closeStart = mm.index; el.end = re.lastIndex; el.closed = true; p = el.end; }
+        else { el.closeStart = n; el.end = n; p = n; }
+        continue;
+      }
+      stack.push(el); p = tagEnd; continue;
+    }
+    p = lt + 1;
+  }
+  for (const e of stack) { e.closeStart = n; e.end = n; }
+  const roots = [];
+  for (const e of elems) {
+    e.tagText = src.slice(e.start, e.tagEnd); e.kids = [];
+    if (e.parent >= 0) elems[e.parent].kids.push(e.i); else roots.push(e.i);
+  }
+
+  // 生成注入后的 HTML
+  let out = '', last = 0;
+  for (const [pos, str] of ins) { out += src.slice(last, pos) + str; last = pos; }
+  out += src.slice(last);
+
+  const lineStarts = [0];
+  for (let i = 0; i < n; i++) if (src.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  const byStart = new Map(elems.map(e => [e.start, e]));
+  return { elems, html: out, lineStarts, byStart, roots };
+}
+
+function lineOf(off) {
+  const ls = S.idx.lineStarts;
+  let lo = 0, hi = ls.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ls[mid] <= off) lo = mid; else hi = mid - 1; }
+  return lo + 1;
+}
+function rangeText(rec) {
+  const a = lineOf(rec.start), b = lineOf(Math.max(rec.start, rec.end - 1));
+  return a === b ? `第 ${a} 行` : `第 ${a}–${b} 行`;
+}
+
+/* ================================================================
+ * 打开 / 保存 文件
+ * ================================================================ */
+async function openViaPicker() {
+  if (!window.showOpenFilePicker) { $('#fileInput').click(); return; }
+  try {
+    const [h] = await window.showOpenFilePicker({ types: [{ description: 'HTML', accept: { 'text/html': ['.html', '.htm'] } }] });
+    await loadHandle(h);
+  } catch (e) { if (e.name !== 'AbortError') toast('打开失败：' + e.message); }
+}
+async function loadHandle(h) {
+  try { if (h.requestPermission) await h.requestPermission({ mode: 'readwrite' }); } catch (e) {}
+  const f = await h.getFile();
+  S.handle = h;
+  await loadText(await f.text(), f.name, f.lastModified);
+}
+async function loadText(text, name, lastMod) {
+  S.name = name; S.src = text; S.lastMod = lastMod || 0;
+  S.undo = []; S.dirty = false;
+  restoreState();
+  S.idx = indexSource(S.src);
+  relocateAll();
+  $('#empty').hidden = true;
+  $('#fileName').textContent = name;
+  $('#fileName').classList.remove('muted');
+  updateSaveState();
+  render(false);
+  renderSide();
+}
+async function writeFile() {
+  if (!S.handle) { S.dirty = true; updateSaveState(); return false; }
+  try {
+    const w = await S.handle.createWritable();
+    await w.write(S.src); await w.close();
+    S.lastMod = (await S.handle.getFile()).lastModified;
+    S.dirty = false; updateSaveState(); return true;
+  } catch (e) {
+    S.dirty = true; updateSaveState();
+    toast('写回文件失败（' + e.message + '），可以用「下载修改后的文件」');
+    return false;
+  }
+}
+function updateSaveState() {
+  const el = $('#saveState');
+  if (!S.name) { el.textContent = ''; return; }
+  if (S.handle && !S.dirty) { el.textContent = '● 已同步到磁盘'; el.className = 'ok'; }
+  else if (!S.handle) { el.textContent = '● 只读模式（浏览器不支持写回）'; el.className = 'warn'; }
+  else { el.textContent = '● 有未保存改动'; el.className = 'warn'; }
+  $('#btnDownload').hidden = !S.dirty;
+  $('#btnUndo').disabled = !S.undo.length;
+}
+function download() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([S.src], { type: 'text/html' }));
+  a.download = S.name || 'page.html'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// 监听文件：AI 改完文件后自动刷新
+setInterval(async () => {
+  if (!S.handle || document.hidden) return;
+  try {
+    const f = await S.handle.getFile();
+    if (f.lastModified === S.lastMod) return;
+    S.lastMod = f.lastModified;
+    const text = await f.text();
+    if (text === S.src) return;
+    onExternalChange(text);
+  } catch (e) {}
+}, 1500);
+
+function onExternalChange(text) {
+  S.src = text;
+  S.idx = indexSource(text);
+  relocateAll();
+  let n = 0;
+  for (const a of S.anns) if (a.status === 'sent') { a.status = 'review'; n++; }
+  S.edits = []; S.undo = [];
+  persist(); updateSaveState();
+  render(true); renderSide();
+  toast(n ? `文件已被修改，已刷新。${n} 条批注待验证` : '文件已被修改，已刷新');
+}
+
+/* ================================================================
+ * 本地保存批注（按文件名）
+ * ================================================================ */
+function key() { return 'hae:v1:' + S.name; }
+function persist() {
+  if (!S.name) return;
+  try {
+    localStorage.setItem(key(), JSON.stringify({ anns: S.anns, edits: S.edits, seq: S.seq,
+      global: $('#globalNote').value, path: $('#pathInput').value }));
+  } catch (e) {}
+}
+function restoreState() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(key()) || 'null'); } catch (e) {}
+  S.anns = d?.anns || []; S.edits = d?.edits || []; S.seq = d?.seq || 1;
+  $('#globalNote').value = d?.global || '';
+  $('#pathInput').value = d?.path || S.name;
+}
+
+/* ================================================================
+ * 批注定位：每个批注记录元素「指纹」（开始标签、文字、外层路径、前后兄弟）
+ * 源码变化后用指纹重新找元素；找不到就标记为「原元素已不在」，
+ * 并记住它原来在哪两个元素之间，好在页面上原位置显示
+ * ================================================================ */
+function recText(rec, max = 120) {
+  if (!rec || rec.isVoid || rec.closeStart == null || RAW.has(rec.tag)) return '';
+  let raw = S.src.slice(rec.tagEnd, rec.closeStart);
+  raw = raw.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, ' ')
+           .replace(/<\/?(b|i|em|strong|span|a|code|small|sup|sub|u|mark|font)\b[^>]*>/gi, '').replace(/<[^>]*>/g, ' ')
+           .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  return norm(raw).slice(0, max);
+}
+function sibList(rec) { return rec.parent >= 0 ? S.idx.elems[rec.parent].kids : S.idx.roots; }
+function neighbor(rec, d) {
+  const l = sibList(rec), k = l.indexOf(rec.i), o = l[k + d];
+  return o == null ? null : S.idx.elems[o];
+}
+function sig(rec) { return rec ? { tag: rec.tagText, text: recText(rec, 60) } : null; }
+function fingerprint(rec) {
+  const path = []; let p = rec.parent;
+  while (p >= 0 && path.length < 3) { path.push(S.idx.elems[p].tagText); p = S.idx.elems[p].parent; }
+  return { start: rec.start, tagText: rec.tagText, text: recText(rec), path,
+           prev: sig(neighbor(rec, -1)), next: sig(neighbor(rec, 1)), line: lineOf(rec.start) };
+}
+function makeTarget(rec) { const f = fingerprint(rec); f.line0 = f.line; f.text0 = f.text; return f; }
+function sim(a, b) {
+  a = a || ''; b = b || '';
+  if (a === b) return 1;
+  if (!a || !b) return 0;
+  const grams = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.substr(i, 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  const A = grams(a), B = grams(b); let inter = 0, tot = 0;
+  for (const [g, c] of A) { inter += Math.min(c, B.get(g) || 0); tot += c; }
+  for (const c of B.values()) tot += c;
+  return tot ? 2 * inter / tot : 0;
+}
+function sameSig(x, y) {
+  if (!x || !y) return !x && !y;
+  return x.tag === y.tag && sim(x.text, y.text) >= 0.5;
+}
+function samePath(a, b) { return (a || []).length === (b || []).length && (a || []).every((x, i) => x === b[i]); }
+function locate(t) {
+  // 返回匹配到的元素记录，找不到返回 null
+  const idx = S.idx;
+  let cands = idx.elems.filter(e => e.tagText === t.tagText);
+  const idm = /\sid\s*=\s*["']?([^"'\s>]+)/.exec(t.tagText || '');
+  if (idm) {
+    // 有 id 的元素：按 id 找，基本唯一
+    const byId = idx.elems.filter(e => { const m = /\sid\s*=\s*["']?([^"'\s>]+)/.exec(e.tagText); return m && m[1] === idm[1]; });
+    if (byId.length === 1) return byId[0];
+    if (byId.length) cands = byId;
+  }
+  if (!cands.length) return null;
+  if (t.text == null) {
+    // 旧数据没有指纹：退回到最近的同名标签
+    return cands.reduce((b, e) => Math.abs(e.start - t.start) < Math.abs(b.start - t.start) ? e : b);
+  }
+  let best = null, bestScore = -1;
+  for (const c of cands) {
+    const ts = sim(t.text, recText(c));
+    const pOk = samePath(t.path, fingerprint(c).path);
+    const prevOk = sameSig(t.prev, sig(neighbor(c, -1)));
+    const nextOk = sameSig(t.next, sig(neighbor(c, 1)));
+    const ok = ts >= 0.85
+      || (ts >= 0.5 && (pOk || prevOk || nextOk))
+      || (pOk && prevOk && nextOk)                       // 位置没变、文字被改写
+      || (!t.text && pOk && (prevOk || nextOk));
+    if (!ok) continue;
+    const score = ts * 3 + pOk + prevOk + nextOk - Math.abs(c.start - t.start) / 1e7;
+    if (score > bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+function ghostOf(t) {
+  // 原元素不在了：找它原来的前一个兄弟 / 后一个兄弟 / 外层元素，用来在页面上标出原位置
+  const findSig = g => {
+    if (!g) return null;
+    let best = null, bs = 0;
+    for (const e of S.idx.elems) if (e.tagText === g.tag) { const v = sim(g.text, recText(e, 60)); if (v > bs) { bs = v; best = e; } }
+    return bs >= 0.8 ? best : null;
+  };
+  let r = findSig(t.prev); if (r) return { start: r.start, pos: 'after' };
+  r = findSig(t.next); if (r) return { start: r.start, pos: 'before' };
+  if (t.path && t.path[0]) {
+    const ps = S.idx.elems.filter(e => e.tagText === t.path[0]);
+    if (ps.length) { const e = ps.reduce((b, x) => Math.abs(x.start - t.start) < Math.abs(b.start - t.start) ? x : b); return { start: e.start, pos: 'inside' }; }
+  }
+  return null;
+}
+function relocateAll() {
+  for (const a of S.anns) for (const t of a.targets) {
+    const r = locate(t);
+    if (r) {
+      const f = fingerprint(r);
+      Object.assign(t, f, { line0: t.line0 ?? f.line, text0: t.text0 ?? f.text });
+      t.lost = false; t.ghost = null;
+    } else {
+      t.lost = true; t.ghost = ghostOf(t);
+    }
+  }
+}
+function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/* ================================================================
+ * 渲染预览
+ * ================================================================ */
+let pendingScroll = null;
+function render(keepScroll) {
+  closePop();
+  if (keepScroll) { try { pendingScroll = [frame.contentWindow.scrollX, frame.contentWindow.scrollY]; } catch (e) {} }
+  else pendingScroll = null;
+  setHover(null); setStatus('');
+  frame.srcdoc = S.idx.html;
+}
+frame.addEventListener('load', () => {
+  if (!S.idx) return;
+  setupFrame();
+  renderSide();
+  if (pendingScroll) {
+    const [x, y] = pendingScroll;
+    const go = () => { try { frame.contentWindow.scrollTo(x, y); } catch (e) {} };
+    go(); setTimeout(go, 150); setTimeout(go, 600);
+  }
+  setTimeout(drawBadges, 50); setTimeout(drawBadges, 700); setTimeout(drawBadges, 1600);
+});
+
+function doc() { return frame.contentDocument; }
+function win() { return frame.contentWindow; }
+
+function setupFrame() {
+  const d = doc(), w = win();
+  const st = d.createElement('style');
+  st.setAttribute('data-hae-ui', 'style');
+  st.textContent = `
+    [data-hae-hl]{outline:2px solid #2f6bff!important;outline-offset:-2px!important;background-color:rgba(47,107,255,.06)!important}
+    [data-hae-sel]{outline:2px solid #f59e0b!important;outline-offset:-2px!important;background-color:rgba(245,158,11,.08)!important}
+    [data-hae-edit]{outline:2px dashed #16a34a!important;outline-offset:2px!important;background-color:rgba(22,163,74,.06)!important;cursor:text!important}
+    [data-hae-flash]{animation:haeflash 1.2s ease 2}
+    @keyframes haeflash{50%{outline:3px solid #f59e0b;outline-offset:2px}}
+    html.hae-pick, html.hae-pick *{cursor:crosshair!important}
+    html.hae-text, html.hae-text *{cursor:text!important}
+    [data-hae-ui="badge"]{position:absolute;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px dashed rgba(47,107,255,.65);border-radius:4px}
+    [data-hae-ui="badge"] b{position:absolute;left:-10px;top:-10px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#2f6bff;color:#fff;font:600 11px/20px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+    [data-hae-ui="badge"].review{border-color:rgba(245,158,11,.8)} [data-hae-ui="badge"].review b{background:#f59e0b}
+    [data-hae-ui="badge"].sent{border-color:rgba(156,163,175,.8)} [data-hae-ui="badge"].sent b{background:#9ca3af}
+    [data-hae-ui="badge"].ghost{border:0;border-top:2px dashed #dc2626;border-radius:0}
+    [data-hae-ui="badge"].ghost.inside{border:2px dashed #dc2626;border-radius:4px}
+    [data-hae-ui="badge"].ghost b{background:#dc2626}
+    [data-hae-ui="badge"].ghost i{position:absolute;left:16px;top:-10px;font:12px/20px system-ui,sans-serif;font-style:normal;color:#dc2626;background:#fff;padding:0 6px;border:1px solid #fecaca;border-radius:10px;white-space:nowrap}
+  `;
+  (d.head || d.documentElement).appendChild(st);
+  applyModeToFrame();
+
+  const opt = { capture: true };
+  w.addEventListener('mousemove', onFrameMove, opt);
+  w.addEventListener('mouseleave', () => setHover(null), opt);
+  for (const t of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'contextmenu', 'submit'])
+    w.addEventListener(t, onFrameSwallow, opt);
+  w.addEventListener('click', onFrameClick, opt);
+  w.addEventListener('click', onBrowseLink);
+  w.addEventListener('keydown', onKey, opt);
+  w.addEventListener('scroll', () => { positionPop(); }, { passive: true });
+  w.addEventListener('resize', () => drawBadges());
+}
+
+function applyModeToFrame() {
+  const d = doc(); if (!d || !d.documentElement) return;
+  d.documentElement.classList.toggle('hae-pick', S.mode === 'pick');
+  d.documentElement.classList.toggle('hae-text', S.mode === 'text');
+}
+
+/* ================================================================
+ * 元素识别
+ * ================================================================ */
+function isUI(n) { return n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute('data-hae-ui'); }
+function resolve(node) {
+  // 返回 {el: 有源码位置的元素, rec: 源码记录, runtime: 若点到的是脚本生成的元素}
+  let n = node && node.nodeType === 3 ? node.parentNode : node;
+  let runtime = null;
+  while (n && n.nodeType === 1) {
+    if (isUI(n)) return null;
+    if (n.hasAttribute(ATTR)) {
+      const rec = S.idx.elems[+n.getAttribute(ATTR)];
+      if (!rec) return null;
+      if (['html', 'head', 'body'].includes(rec.tag) && runtime == null) return { el: n, rec, runtime: null, top: true };
+      return { el: n, rec, runtime };
+    }
+    if (!runtime) runtime = n;
+    n = n.parentNode;
+  }
+  return null;
+}
+function descRec(rec) { return descTag(rec.tagText || S.src.slice(rec.start, rec.tagEnd)); }
+function descTag(tagSrc) {
+  let d = ((/^<([a-zA-Z][^\s\/>]*)/.exec(tagSrc || '') || [, '?'])[1]).toLowerCase();
+  const id = tagSrc.match(/\sid\s*=\s*["']?([^"'\s>]+)/);
+  if (id) d += '#' + id[1];
+  const cl = tagSrc.match(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/);
+  if (cl) { const cs = (cl[1] || cl[2] || cl[3] || '').trim().split(/\s+/).filter(Boolean).slice(0, 2); if (cs.length) d += '.' + cs.join('.'); }
+  return d;
+}
+// 带上最近一个有 id 的祖先，避免多个同名元素说不清
+function ctxRec(rec) {
+  const own = descRec(rec);
+  if (own.includes('#')) return own;
+  let p = rec.parent;
+  while (p >= 0) {
+    const pr = S.idx.elems[p];
+    if (/\sid\s*=/.test(S.src.slice(pr.start, pr.tagEnd))) return descRec(pr) + ' › ' + own;
+    p = pr.parent;
+  }
+  return own;
+}
+function descEl(el) {
+  if (!el) return '';
+  let s = el.tagName.toLowerCase();
+  if (el.id) s += '#' + el.id;
+  const cls = [...(el.classList || [])].filter(c => !c.startsWith('hae-')).slice(0, 2);
+  if (cls.length) s += '.' + cls.join('.');
+  return s;
+}
+function textOf(el, max = 40) {
+  if (!el) return '';
+  let t = (el.innerText != null ? el.innerText : el.textContent) || '';
+  t = t.replace(/\s+/g, ' ').trim();
+  return t.length > max ? t.slice(0, max) + '…' : t;
+}
+
+/* ---------- 图表识别（ECharts / Chart.js） ---------- */
+function chartInfo(node, ev) {
+  const w = win(); if (!w) return null;
+  try {
+    if (w.echarts && w.echarts.getInstanceByDom) {
+      let n = node;
+      while (n && n.nodeType === 1) {
+        const inst = w.echarts.getInstanceByDom(n);
+        if (inst) {
+          const opt = inst.getOption() || {};
+          const info = { lib: 'ECharts', container: n };
+          info.title = (opt.title || []).map(t => t && t.text).filter(Boolean).join(' / ');
+          info.series = (opt.series || []).map(s => s.name || s.type).filter(Boolean);
+          info.types = [...new Set((opt.series || []).map(s => s.type))];
+          if (ev) {
+            const r = n.getBoundingClientRect();
+            const pt = [ev.clientX - r.left, ev.clientY - r.top];
+            try {
+              if (inst.containPixel({ gridIndex: 0 }, pt)) {
+                const v = inst.convertFromPixel({ gridIndex: 0 }, pt);
+                const xa = (opt.xAxis || [])[0], ya = (opt.yAxis || [])[0];
+                const pick = (ax, val) => {
+                  if (!ax || ax.type !== 'category' || !ax.data) return null;
+                  const d = ax.data[Math.round(val)]; return d && typeof d === 'object' ? d.value : d;
+                };
+                const cx = pick(xa, v[0]), cy = pick(ya, v[1]);
+                if (cx != null) info.point = `x 轴「${cx}」附近`;
+                else if (cy != null) info.point = `y 轴「${cy}」附近`;
+                else info.point = '绘图区内';
+              } else info.point = '绘图区外（标题 / 图例 / 坐标轴附近）';
+            } catch (e) {}
+          }
+          return info;
+        }
+        n = n.parentNode;
+      }
+    }
+    if (w.Chart && w.Chart.getChart) {
+      const cv = node.closest && node.closest('canvas');
+      const ch = cv && w.Chart.getChart(cv);
+      if (ch) {
+        const cfg = ch.config || {};
+        const info = { lib: 'Chart.js', container: cv.parentNode && cv.parentNode.hasAttribute(ATTR) ? cv.parentNode : cv };
+        info.types = [cfg.type].filter(Boolean);
+        info.title = ch.options?.plugins?.title?.text || '';
+        info.series = (ch.data?.datasets || []).map(d => d.label).filter(Boolean);
+        if (ev) {
+          try {
+            const hit = ch.getElementsAtEventForMode(ev, 'nearest', { intersect: true }, false)[0];
+            if (hit) {
+              const lab = ch.data.labels?.[hit.index];
+              const ds = ch.data.datasets?.[hit.datasetIndex]?.label;
+              info.point = `数据点「${lab ?? hit.index}」${ds ? '（' + ds + '）' : ''}`;
+            }
+          } catch (e) {}
+        }
+        return info;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+function chartConfigLine(container) {
+  // 在源码 <script> 里找图表容器 id，给出配置所在行
+  const id = container && container.id; if (!id) return null;
+  for (const e of S.idx.elems) {
+    if (e.tag !== 'script' || e.closeStart == null) continue;
+    const body = S.src.slice(e.tagEnd, e.closeStart);
+    const k = body.indexOf(id);
+    if (k >= 0) return lineOf(e.tagEnd + k);
+  }
+  return null;
+}
+
+/* ================================================================
+ * 页面内事件
+ * ================================================================ */
+let hoverEl = null;
+function setHover(el) {
+  if (hoverEl === el) return;
+  if (hoverEl) hoverEl.removeAttribute('data-hae-hl');
+  hoverEl = el;
+  if (el) el.setAttribute('data-hae-hl', '');
+}
+function onFrameMove(e) {
+  if (S.mode !== 'pick' && S.mode !== 'text') { setHover(null); return; }
+  if (editing) return;
+  const r = resolve(e.target);
+  if (!r || r.top) { setHover(null); setStatus(''); return; }
+  setHover(r.el);
+  const ci = S.mode === 'pick' ? chartInfo(e.target, null) : null;
+  setStatus(`${descEl(r.el)} · ${rangeText(r.rec)}${r.runtime ? ' · 脚本生成的 ' + descEl(r.runtime) : ''}${ci ? ' · ' + ci.lib + ' 图表' : ''}  ${textOf(r.runtime || r.el, 30)}`);
+}
+function onFrameSwallow(e) {
+  if (S.mode === 'browse') return;
+  if (editing && editing.contains(e.target)) return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+}
+// 浏览模式下处理链接：页内锚点在预览里滚动；外链新开标签；不让预览跳走
+function onBrowseLink(e) {
+  if (S.mode !== 'browse' || e.defaultPrevented) return;
+  const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+  const href = a.getAttribute('href').trim();
+  if (/^javascript:/i.test(href)) return;
+  const hashAt = href.indexOf('#');
+  const pathPart = hashAt >= 0 ? href.slice(0, hashAt) : href;
+  const samePage = !pathPart || decodeURIComponent(pathPart).split(/[\\/]/).pop() === S.name;
+  e.preventDefault();
+  if (samePage) {
+    const id = hashAt >= 0 ? decodeURIComponent(href.slice(hashAt + 1)) : '';
+    const d = doc();
+    const target = id && (d.getElementById(id) || d.getElementsByName(id)[0]);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (!id) win().scrollTo({ top: 0, behavior: 'smooth' });
+    else toast('页面里找不到锚点 #' + id);
+    return;
+  }
+  if (/^(https?:|mailto:|tel:)/i.test(href)) { window.open(a.href, '_blank', 'noopener'); return; }
+  toast('这是指向其他本地文件的链接（' + cut(href, 40) + '），请在浏览器里直接打开那个文件');
+}
+function onFrameClick(e) {
+  if (S.mode === 'browse') return;
+  if (editing && editing.contains(e.target)) return;
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  if (editing) { commitEdit(); return; }
+  const r = resolve(e.target);
+  if (!r || r.top) return;
+  if (S.mode === 'pick') openPickPop(r, e);
+  else if (S.mode === 'text') startEdit(r, e);
+}
+
+/* ================================================================
+ * 点选批注弹框
+ * ================================================================ */
+let popState = null;
+function openPickPop(r, ev) {
+  closePop();
+  let el = r.el, rec = r.rec, runtime = r.runtime;
+  const ci = chartInfo(ev ? ev.target : el, ev);
+  if (ci) {
+    // 图表：锚定到图表容器（有源码位置的那一层）
+    const rr = resolve(ci.container);
+    if (rr && !rr.top) { el = rr.el; rec = rr.rec; runtime = null; }
+    ci.configLine = chartConfigLine(ci.container) || chartConfigLine(el);
+  }
+  popState = { kind: ci ? 'chart' : 'el', targets: [{ el, rec }], runtime, chart: ci, anchor: el };
+  el.setAttribute('data-hae-sel', '');
+  setHover(null);
+  drawPop();
+}
+function drawPop() {
+  const ps = popState; if (!ps) return;
+  const one = ps.targets.length === 1 ? ps.targets[0] : null;
+  let h = '';
+  if (one) {
+    h += `<div class="ttl">${esc(ctxRec(one.rec))}</div>`;
+    h += `<div class="sub">${rangeText(one.rec)}${ps.runtime ? ' · 点在脚本生成的 ' + esc(descEl(ps.runtime)) + ' 上' : ''} · ${esc(textOf(ps.runtime || one.el, 50)) || '（无文字）'}</div>`;
+  } else {
+    h += `<div class="ttl">圈选到 ${ps.targets.length} 个元素</div>`;
+    h += `<div class="targets">${ps.targets.map((t, i) => `<div><span title="${esc(textOf(t.el, 200))}">${esc(descEl(t.el))} · ${lineOf(t.rec.start)}行 · ${esc(textOf(t.el, 24))}</span><button class="ghost" data-rm="${i}" title="移除">✕</button></div>`).join('')}</div>`;
+  }
+  if (ps.chart) {
+    const c = ps.chart;
+    h += `<div class="chart">📊 ${c.lib}${c.types?.length ? '（' + esc(c.types.join('/')) + '）' : ''}${c.title ? ' · 「' + esc(c.title) + '」' : ''}`
+       + `${c.series?.length ? '<br>系列：' + esc(c.series.join('、')) : ''}${c.point ? '<br>点击位置：' + esc(c.point) : ''}`
+       + `${c.configLine ? '<br>配置约在第 ' + c.configLine + ' 行' : ''}</div>`;
+  }
+  h += `<textarea id="popText" placeholder="要怎么改？（Ctrl+Enter 保存）">${esc(ps.text || '')}</textarea>`;
+  h += `<div class="row">`;
+  if (one) h += `<button id="popParent" title="选中外层元素">↑ 父级</button>`;
+  if (one && canDelete(one.rec)) h += `<button id="popDel" class="danger" title="直接从文件中删除这个元素">删除元素</button>`;
+  h += `<span class="sp"></span><button id="popCancel">取消</button><button id="popSave" class="primary">保存批注</button></div>`;
+  pop.innerHTML = h; pop.hidden = false;
+  positionPop();
+  const ta = $('#popText'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.addEventListener('input', () => ps.text = ta.value);
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); savePop(); }
+    if (e.key === 'Escape') { e.preventDefault(); closePop(); }
+  });
+  $('#popCancel').onclick = closePop;
+  $('#popSave').onclick = savePop;
+  if ($('#popParent')) $('#popParent').onclick = () => {
+    const cur = one.el; let p = cur.parentNode;
+    while (p && p.nodeType === 1 && !p.hasAttribute(ATTR)) p = p.parentNode;
+    const r = p && resolve(p);
+    if (!r || r.top) { toast('已经是最外层了'); return; }
+    cur.removeAttribute('data-hae-sel');
+    ps.targets = [{ el: r.el, rec: r.rec }]; ps.runtime = null; ps.anchor = r.el;
+    if (ps.kind === 'chart') { ps.kind = 'el'; ps.chart = null; }
+    r.el.setAttribute('data-hae-sel', '');
+    drawPop();
+  };
+  if ($('#popDel')) $('#popDel').onclick = () => deleteElement(one.rec, one.el);
+  pop.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    const t = ps.targets.splice(+b.dataset.rm, 1)[0];
+    t.el.removeAttribute('data-hae-sel');
+    if (!ps.targets.length) { closePop(); return; }
+    drawPop();
+  });
+}
+function positionPop() {
+  if (!popState || pop.hidden) return;
+  const st = $('#stage').getBoundingClientRect();
+  let r;
+  if (popState.rect) r = popState.rect;
+  else {
+    const rs = popState.targets.map(t => t.el.getBoundingClientRect());
+    r = { left: Math.min(...rs.map(x => x.left)), top: Math.min(...rs.map(x => x.top)),
+          right: Math.max(...rs.map(x => x.right)), bottom: Math.max(...rs.map(x => x.bottom)) };
+  }
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let x = Math.max(8, Math.min(r.left, st.width - pw - 8));
+  let y = r.bottom + 8;
+  if (y + ph > st.height - 8) y = r.top - ph - 8;
+  if (y < 8) y = Math.max(8, Math.min(st.height - ph - 8, r.top + 8));
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
+}
+function closePop() {
+  if (popState) for (const t of popState.targets) t.el && t.el.removeAttribute && t.el.removeAttribute('data-hae-sel');
+  popState = null; pop.hidden = true; pop.innerHTML = '';
+  clearLasso();
+}
+function savePop() {
+  const ps = popState; if (!ps) return;
+  const text = ($('#popText').value || '').trim();
+  if (!text) { toast('先写一下要怎么改'); $('#popText').focus(); return; }
+  const a = {
+    id: S.seq++, kind: ps.kind, comment: text, status: 'open', created: Date.now(),
+    targets: ps.targets.map(t => makeTarget(t.rec)),
+  };
+  if (ps.runtime) a.runtime = { desc: descEl(ps.runtime), text: textOf(ps.runtime, 60) };
+  if (ps.chart) {
+    const c = ps.chart;
+    a.chart = { lib: c.lib, types: c.types, title: c.title, series: c.series, point: c.point, configLine: c.configLine,
+                container: c.container && c.container.id ? '#' + c.container.id : '' };
+  }
+  S.anns.push(a);
+  closePop(); persist(); renderSide(); drawBadges();
+  focusAnn(a.id, false);
+}
+
+/* ================================================================
+ * 圈选
+ * ================================================================ */
+let lassoPts = null;
+function sizeCanvas() {
+  const r = $('#stage').getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  lassoCv.width = r.width * dpr; lassoCv.height = r.height * dpr;
+  lassoCv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function drawLasso(closed) {
+  const g = lassoCv.getContext('2d');
+  const r = $('#stage').getBoundingClientRect();
+  g.clearRect(0, 0, r.width, r.height);
+  if (!lassoPts || lassoPts.length < 2) return;
+  g.beginPath(); g.moveTo(lassoPts[0][0], lassoPts[0][1]);
+  for (const p of lassoPts) g.lineTo(p[0], p[1]);
+  if (closed) g.closePath();
+  g.fillStyle = 'rgba(245,158,11,.10)'; if (closed) g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = '#f59e0b'; g.lineJoin = 'round'; g.setLineDash(closed ? [6, 4] : []);
+  g.stroke(); g.setLineDash([]);
+}
+function clearLasso() { lassoPts = null; drawLasso(false); }
+lassoCv.addEventListener('pointerdown', e => {
+  if (S.mode !== 'lasso' || !S.idx) return;
+  closePop(); sizeCanvas();
+  lassoCv.setPointerCapture(e.pointerId);
+  const r = lassoCv.getBoundingClientRect();
+  lassoPts = [[e.clientX - r.left, e.clientY - r.top]];
+});
+lassoCv.addEventListener('pointermove', e => {
+  if (!lassoPts || popState) return;
+  const r = lassoCv.getBoundingClientRect();
+  const p = [e.clientX - r.left, e.clientY - r.top], l = lassoPts[lassoPts.length - 1];
+  if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 3) { lassoPts.push(p); drawLasso(false); }
+});
+lassoCv.addEventListener('pointerup', () => {
+  if (!lassoPts || popState) return;
+  if (lassoPts.length < 6) { clearLasso(); return; }
+  drawLasso(true);
+  finishLasso();
+});
+lassoCv.addEventListener('wheel', e => { try { win().scrollBy(e.deltaX, e.deltaY); clearLasso(); closePop(); } catch (x) {} }, { passive: true });
+
+function inPoly(x, y, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function finishLasso() {
+  const poly = lassoPts, d = doc();
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+  const pb = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  const cand = [];
+  for (const el of d.querySelectorAll(`[${ATTR}]`)) {
+    const rec = S.idx.elems[+el.getAttribute(ATTR)];
+    if (!rec || ['html', 'head', 'body', 'script', 'style', 'meta', 'link', 'title', 'br'].includes(rec.tag)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    if (r.right < pb.left || r.left > pb.right || r.bottom < pb.top || r.top > pb.bottom) continue;
+    let inside = 0; const N = 6;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++)
+      if (inPoly(r.left + (i + .5) * r.width / N, r.top + (j + .5) * r.height / N, poly)) inside++;
+    if (inside / (N * N) >= 0.6) cand.push({ el, rec });
+  }
+  const set = new Set(cand.map(c => c.el));
+  let top = cand.filter(c => { let p = c.el.parentNode; while (p && p.nodeType === 1) { if (set.has(p)) return false; p = p.parentNode; } return true; });
+  if (!top.length) {
+    // 圈得比元素小（例如圈了一段文字中的几个字）：取圈的中心点
+    const cx = (pb.left + pb.right) / 2, cy = (pb.top + pb.bottom) / 2;
+    const r = resolve(d.elementFromPoint(cx, cy));
+    if (r && !r.top) top = [{ el: r.el, rec: r.rec }];
+  }
+  if (!top.length) { toast('没识别到元素，换个位置再圈一下'); clearLasso(); return; }
+  if (top.length > 15) top = top.slice(0, 15);
+  for (const t of top) t.el.setAttribute('data-hae-sel', '');
+  popState = { kind: 'lasso', targets: top, rect: pb };
+  if (top.length === 1) {
+    const ci = chartInfo(top[0].el.querySelector('canvas,svg') || top[0].el, null);
+    if (ci) { popState.chart = ci; popState.kind = 'chart'; ci.configLine = chartConfigLine(ci.container) || chartConfigLine(top[0].el); }
+  }
+  drawPop();
+}
+
+/* ================================================================
+ * 直接改文字（写回源码）
+ * ================================================================ */
+let editing = null, editState = null;
+function cleanClone(el) {
+  const c = el.cloneNode(true);
+  c.querySelectorAll('[data-hae-ui]').forEach(x => x.remove());
+  for (const n of [c, ...c.querySelectorAll('*')]) {
+    for (const a of UI_ATTRS) n.removeAttribute(a);
+    n.removeAttribute('contenteditable');
+  }
+  return c;
+}
+const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+function startEdit(r) {
+  const rec = r.rec, el = r.el;
+  if (['html', 'head', 'body', 'script', 'style', 'svg', 'canvas', 'img', 'input', 'select', 'iframe', 'video'].includes(rec.tag) || rec.isVoid) {
+    toast('这个元素不能直接改文字，已转成批注'); openPickPop(r, null); return;
+  }
+  if (!rec.closed || rec.closeStart == null) {
+    toast('这个元素在源码里没有明确的结束标签，已转成批注'); openPickPop(r, null); return;
+  }
+  // 校验：页面上的内容要和源码一致（排除脚本动态生成 / 修改过的内容）
+  const tpl = document.createElement('template');
+  tpl.innerHTML = S.src.slice(rec.tagEnd, rec.closeStart);
+  const live = cleanClone(el);
+  const srcCount = tpl.content.querySelectorAll('*').length, liveCount = live.querySelectorAll('*').length;
+  if (norm(tpl.content.textContent) !== norm(live.textContent) || srcCount !== liveCount) {
+    toast('这里的内容是脚本动态生成的，改了也写不回源码，已转成批注'); openPickPop(r, null); return;
+  }
+  if (!norm(live.textContent)) { toast('这个元素没有文字'); return; }
+  setHover(null);
+  editing = el;
+  editState = { rec, raw: el.innerHTML, before: live.innerHTML, beforeText: norm(live.textContent) };
+  el.setAttribute('data-hae-edit', '');
+  el.setAttribute('contenteditable', 'true');
+  el.focus();
+  setStatus('正在编辑：Enter 保存并写回文件 · Shift+Enter 换行 · Esc 取消');
+}
+function cancelEdit() {
+  if (!editing) return;
+  editing.innerHTML = editState.raw;
+  endEdit();
+}
+function endEdit() {
+  if (!editing) return;
+  editing.removeAttribute('data-hae-edit'); editing.removeAttribute('contenteditable');
+  editing = null; editState = null; setStatus('');
+}
+async function commitEdit() {
+  if (!editing) return;
+  const el = editing, st = editState;
+  const live = cleanClone(el);
+  let inner = live.innerHTML.replace(/<br>$/, '');
+  const afterText = norm(live.textContent);
+  endEdit();
+  if (inner === st.before) return;
+  const rec = st.rec;
+  const idm = S.src.slice(rec.start, rec.tagEnd).match(/\sid\s*=\s*["']?([^"'\s>]+)/);
+  await applySourceEdit(rec.tagEnd, rec.closeStart, inner, {
+    type: 'text', where: rec.tag + (idm ? '#' + idm[1] : ''),
+    line: lineOf(rec.start), before: st.beforeText, after: afterText,
+  });
+}
+
+function canDelete(rec) { return rec.closed && !['html', 'head', 'body'].includes(rec.tag); }
+async function deleteElement(rec, el) {
+  let s = rec.start, e = rec.end;
+  // 顺便删掉这一行剩下的空白，避免留下空行
+  const ls = S.src.lastIndexOf('\n', s - 1) + 1;
+  if (/^[ \t]*$/.test(S.src.slice(ls, s))) {
+    const nl = S.src.indexOf('\n', e);
+    if (nl >= 0 && /^[ \t\r]*$/.test(S.src.slice(e, nl))) { s = ls; e = nl + 1; }
+  }
+  closePop();
+  await applySourceEdit(s, e, '', { type: 'delete', where: descEl(el), line: lineOf(rec.start), before: textOf(el, 60) });
+}
+
+async function applySourceEdit(from, to, repl, log) {
+  S.undo.push({ src: S.src, anns: JSON.stringify(S.anns), edits: JSON.stringify(S.edits) });
+  if (S.undo.length > 30) S.undo.shift();
+  const old = S.src;
+  const next = old.slice(0, from) + repl + old.slice(to);
+  S.src = next;
+  S.idx = indexSource(next);
+  relocateAll();
+  log.id = Date.now();
+  S.edits.push(log);
+  await writeFile();
+  persist(); render(true); renderSide();
+  toast(S.handle ? '已修改并写回文件' : '已修改（浏览器不支持写回，记得下载）');
+}
+async function undoEdit() {
+  const u = S.undo.pop(); if (!u) return;
+  S.src = u.src; S.anns = JSON.parse(u.anns); S.edits = JSON.parse(u.edits);
+  S.idx = indexSource(S.src);
+  await writeFile();
+  persist(); render(true); renderSide();
+  toast('已撤销');
+}
+
+/* ================================================================
+ * 页面上的批注编号
+ * ================================================================ */
+function elOf(t) {
+  if (t.lost) return null;
+  const rec = S.idx.byStart.get(t.start);
+  return rec ? doc()?.querySelector(`[${ATTR}="${rec.i}"]`) : null;
+}
+function drawBadges() {
+  const d = doc(); if (!d || !d.documentElement || !S.idx) return;
+  d.querySelectorAll('[data-hae-ui="badge"]').forEach(x => x.remove());
+  const w = win();
+  for (const a of S.anns) {
+    if (a.status === 'done') continue;
+    const els = a.targets.map(elOf).filter(Boolean);
+    if (!els.length) { drawGhost(a, d, w); continue; }
+    const rs = els.map(e => e.getBoundingClientRect()).filter(r => r.width || r.height);
+    if (!rs.length) continue;
+    const L = Math.min(...rs.map(r => r.left)), T = Math.min(...rs.map(r => r.top));
+    const R = Math.max(...rs.map(r => r.right)), B = Math.max(...rs.map(r => r.bottom));
+    const b = d.createElement('div');
+    b.setAttribute('data-hae-ui', 'badge');
+    b.className = a.status;
+    b.style.cssText = `left:${L + w.scrollX}px;top:${T + w.scrollY}px;width:${R - L}px;height:${B - T}px`;
+    b.innerHTML = `<b>${a.id}</b>`;
+    d.documentElement.appendChild(b);
+  }
+}
+
+function drawGhost(a, d, w) {
+  const t = a.targets.find(x => x.ghost); if (!t) return;
+  const rec = S.idx.byStart.get(t.ghost.start);
+  const el = rec && d.querySelector(`[${ATTR}="${rec.i}"]`); if (!el) return;
+  const r = el.getBoundingClientRect();
+  const b = d.createElement('div');
+  b.setAttribute('data-hae-ui', 'badge');
+  b.className = 'ghost ' + t.ghost.pos;
+  const y = t.ghost.pos === 'after' ? r.bottom : t.ghost.pos === 'before' ? r.top : r.top;
+  if (t.ghost.pos === 'inside') b.style.cssText = `left:${r.left + w.scrollX}px;top:${r.top + w.scrollY}px;width:${r.width}px;height:${r.height}px`;
+  else b.style.cssText = `left:${r.left + w.scrollX}px;top:${y + w.scrollY - 1}px;width:${r.width}px;height:0`;
+  b.innerHTML = `<b>${a.id}</b><i>原元素已不在：${esc(cut(t.text0 || t.text || descTag(t.tagText), 24))}</i>`;
+  d.documentElement.appendChild(b);
+}
+
+/* ================================================================
+ * 侧栏
+ * ================================================================ */
+const STATUS = { open: '待发送', sent: '已发送', review: '待验证', done: '已完成' };
+function annWhere(a) {
+  const live = a.targets.filter(t => !t.lost);
+  if (!live.length) { const t = a.targets[0]; return `原第 ${t.line0 ?? t.line ?? '?'} 行 · ${descTag(t.tagText)}「${cut(t.text0 || t.text || '', 16)}」`; }
+  const t = live[0], rec = S.idx.byStart.get(t.start);
+  const d = rec ? ctxRec(rec) : '?';
+  if (a.kind === 'lasso' && a.targets.length > 1) return `圈选 ${a.targets.length} 个元素 · ${lineOf(t.start)} 行起`;
+  return `${a.chart ? '📊 ' : ''}${d} · ${rec ? rangeText(rec) : ''}`;
+}
+function renderSide() {
+  const list = $('#list');
+  const order = { review: 0, open: 1, sent: 2, done: 3 };
+  const anns = [...S.anns].sort((x, y) => order[x.status] - order[y.status] || x.id - y.id);
+  $('#cnt').textContent = S.anns.length ? `${S.anns.filter(a => a.status === 'open').length} 条待发送 / 共 ${S.anns.length}` : '';
+  $('#btnClearDone').hidden = !S.anns.some(a => a.status === 'done');
+  if (!anns.length) list.innerHTML = `<div class="empty-hint">${S.name ? '还没有批注。按 2 点选元素，或按 3 画圈。' : '先打开一个 HTML 文件。'}</div>`;
+  else list.innerHTML = anns.map(a => {
+    const lost = a.targets.every(t => t.lost);
+    return `<div class="ann st-${a.status}" data-id="${a.id}">
+      <div class="hd"><span class="no">${a.id}</span><span class="where" data-act="locate" title="定位到页面">${esc(annWhere(a))}</span>
+      ${lost ? '<span class="chip lost" title="AI 修改后这个元素已经不在文件里了（可能被删除或大幅改写）">原元素已不在</span>' : ''}<span class="chip ${a.status}">${STATUS[a.status]}</span></div>
+      <textarea data-act="text">${esc(a.comment)}</textarea>
+      <div class="ops">
+        ${a.status === 'review' ? '<button class="ghost" data-act="done" title="AI 已改好">✓ 改好了</button><button class="ghost" data-act="reopen" title="没改好，下次重新发送">↺ 没改好</button>' : ''}
+        ${a.status === 'sent' ? '<button class="ghost" data-act="reopen">↺ 重新发送</button>' : ''}
+        ${a.status === 'done' ? '<button class="ghost" data-act="reopen">↺ 重新打开</button>' : ''}
+        <button class="ghost" data-act="del" title="删除这条批注">删除</button>
+      </div></div>`;
+  }).join('');
+  const ed = $('#edits');
+  ed.innerHTML = S.edits.length ? S.edits.map(e => e.type === 'text'
+    ? `<div class="edit">第 ${e.line} 行 &lt;${esc(e.where)}&gt;：「${esc(cut(e.before, 30))}」→「${esc(cut(e.after, 30))}」</div>`
+    : `<div class="edit">删除了第 ${e.line} 行 ${esc(e.where)}${e.before ? '（' + esc(cut(e.before, 30)) + '）' : ''}</div>`).join('')
+    : '<div class="empty-hint">按 4 进入改文字模式，直接在页面上改。</div>';
+  updateSaveState();
+}
+$('#list').addEventListener('click', e => {
+  const box = e.target.closest('.ann'); if (!box) return;
+  const a = S.anns.find(x => x.id === +box.dataset.id); if (!a) return;
+  const act = e.target.dataset.act;
+  if (act === 'locate') focusAnn(a.id, true);
+  if (act === 'done') { a.status = 'done'; }
+  if (act === 'reopen') { a.status = 'open'; }
+  if (act === 'del') { S.anns = S.anns.filter(x => x !== a); }
+  if (['done', 'reopen', 'del'].includes(act)) { persist(); renderSide(); drawBadges(); }
+});
+$('#list').addEventListener('input', e => {
+  if (e.target.dataset.act !== 'text') return;
+  const a = S.anns.find(x => x.id === +e.target.closest('.ann').dataset.id);
+  if (a) { a.comment = e.target.value; persist(); }
+});
+function focusAnn(id, scroll) {
+  document.querySelectorAll('.ann.focus').forEach(x => x.classList.remove('focus'));
+  const box = document.querySelector(`.ann[data-id="${id}"]`);
+  if (box) { box.classList.add('focus'); box.scrollIntoView({ block: 'nearest' }); }
+  if (!scroll) return;
+  const a = S.anns.find(x => x.id === id);
+  const el = a && a.targets.map(elOf).find(Boolean);
+  if (!el) { toast('这个元素在当前页面里找不到了'); return; }
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.setAttribute('data-hae-flash', '');
+  setTimeout(() => el.removeAttribute('data-hae-flash'), 2600);
+  setTimeout(drawBadges, 500);
+}
+$('#btnClearDone').onclick = () => { S.anns = S.anns.filter(a => a.status !== 'done'); persist(); renderSide(); drawBadges(); };
+$('#globalNote').addEventListener('input', persist);
+$('#pathInput').addEventListener('input', persist);
+
+/* ================================================================
+ * 生成 Prompt
+ * ================================================================ */
+function snippet(rec) {
+  let s = S.src.slice(rec.start, rec.end);
+  const lines = s.split('\n');
+  const total = lines.length;
+  if (total > 8 || s.length > 700) {
+    s = lines.slice(0, 6).join('\n');
+    if (s.length > 600) s = s.slice(0, 600);
+    s += `\n…（共 ${total} 行，已截断）`;
+  }
+  // 统一去掉公共缩进
+  const ind = Math.min(...s.split('\n').slice(1).filter(l => l.trim()).map(l => l.match(/^\s*/)[0].length), 99);
+  if (ind && ind < 99) s = s.split('\n').map((l, i) => i ? l.slice(Math.min(ind, l.match(/^\s*/)[0].length)) : l).join('\n');
+  return s;
+}
+function buildPrompt() {
+  const path = $('#pathInput').value.trim() || S.name;
+  const open = S.anns.filter(a => a.status === 'open');
+  const global = $('#globalNote').value.trim();
+  const out = [];
+  out.push(`请修改 \`${path}\`。按下面的要求做**局部修改**：用编辑工具只改对应位置，不要重写整个文件，没提到的地方保持不变。`);
+  out.push(`下面的行号对应文件的当前版本，改之前请先读一下对应行。`);
+  if (S.edits.length) {
+    out.push('', '## 一、我已经手动改过的内容（已写入文件，请保留，不要改回去）');
+    for (const e of S.edits) {
+      if (e.type === 'text') out.push(`- 第 ${e.line} 行附近的 \`<${e.where}>\`：「${cut(e.before, 60)}」改成了「${cut(e.after, 60)}」`);
+      else out.push(`- 删除了原第 ${e.line} 行附近的 \`${e.where}\`${e.before ? '（内容：「' + cut(e.before, 40) + '」）' : ''}`);
+    }
+  }
+  const secNo = S.edits.length ? '二' : '一';
+  if (open.length) {
+    out.push('', `## ${secNo}、修改要求`);
+    open.forEach((a, k) => {
+      const live = a.targets.filter(t => !t.lost).map(t => ({ t, rec: S.idx.byStart.get(t.start) })).filter(x => x.rec);
+      out.push('');
+      if (!live.length) {
+        const t0 = a.targets[0] || {};
+        out.push(`### ${k + 1}. 原第 ${t0.line0 ?? t0.line ?? '?'} 行附近的 \`${descTag(t0.tagText)}\`（现在文件里已经没有这个元素了）`);
+        if (t0.text0 || t0.text) out.push(`- 原来的文字：「${cut(t0.text0 || t0.text, 80)}」`);
+        if (t0.prev && t0.prev.text) out.push(`- 它原来在「${cut(t0.prev.text, 30)}」之后`);
+        out.push(`**要求：${a.comment}**`);
+        return;
+      }
+      if (live.length === 1) {
+        const { t, rec } = live[0];
+        const el = elOf(t);
+        const name = ctxRec(rec);
+        out.push(`### ${k + 1}. ${a.chart ? '图表 ' : ''}\`${name}\`（${rangeText(rec)}）`);
+        if (a.chart) {
+          const c = a.chart, bits = [];
+          bits.push(`${c.lib}${c.types?.length ? ' ' + c.types.join('/') : ''} 图`);
+          if (c.title) bits.push(`标题「${c.title}」`);
+          if (c.series?.length) bits.push(`系列：${c.series.join('、')}`);
+          out.push(`- 图表信息：${bits.join('；')}`);
+          if (c.point) out.push(`- 我点的位置：${c.point}`);
+          if (c.configLine) out.push(`- 图表配置在第 ${c.configLine} 行附近的 <script> 里`);
+        } else {
+          const txt = el ? textOf(el, 80) : '';
+          if (txt) out.push(`- 当前文字：「${txt}」`);
+        }
+        if (a.runtime) out.push(`- 我点到的是脚本生成的 \`${a.runtime.desc}\`${a.runtime.text ? '（内容「' + a.runtime.text + '」）' : ''}，它在上面这个元素里面，请到生成它的脚本里改`);
+        out.push('```html', snippet(rec), '```');
+      } else {
+        out.push(`### ${k + 1}. 圈选的区域（包含 ${live.length} 个元素）`);
+        for (const { t, rec } of live) {
+          const el = elOf(t);
+          out.push(`- \`${ctxRec(rec)}\`（${rangeText(rec)}）${el && textOf(el, 40) ? '：「' + textOf(el, 40) + '」' : ''}`);
+        }
+      }
+      out.push(`**要求：${a.comment}**`);
+    });
+  }
+  if (global) out.push('', `## ${open.length ? (S.edits.length ? '三' : '二') : secNo}、整体要求`, global);
+  out.push('', '改完后，按编号简要说明每一条改了哪里。');
+  return { text: out.join('\n'), count: open.length };
+}
+function openPrompt() {
+  if (!S.name) { toast('先打开一个 HTML 文件'); return; }
+  const { text, count } = buildPrompt();
+  if (!count && !S.edits.length && !$('#globalNote').value.trim()) { toast('还没有待发送的批注'); return; }
+  $('#promptOut').value = text;
+  $('#promptMeta').textContent = `${count} 条批注 · ${S.edits.length} 处手动修改 · ${text.length} 字`;
+  $('#modal').hidden = false;
+  $('#promptOut').focus(); $('#promptOut').setSelectionRange(0, 0); $('#promptOut').scrollTop = 0;
+}
+async function copyPrompt() {
+  const t = $('#promptOut').value;
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { $('#promptOut').select(); document.execCommand('copy'); }
+  for (const a of S.anns) if (a.status === 'open') a.status = 'sent';
+  persist(); renderSide(); drawBadges();
+  $('#modal').hidden = true;
+  toast('已复制。发给 AI 后，它改完文件这里会自动刷新');
+}
+
+/* ================================================================
+ * 模式 / 键盘 / 杂项
+ * ================================================================ */
+function setMode(m) {
+  if (editing) commitEdit();
+  closePop(); setHover(null);
+  S.mode = m;
+  document.body.className = 'mode-' + m;
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  applyModeToFrame();
+  setStatus({ browse: '浏览模式：可以正常和页面交互', pick: '点选：点击元素添加批注', lasso: '圈选：按住鼠标画一个圈', text: '改文字：点击文字直接修改' }[m]);
+  if (m === 'lasso') sizeCanvas();
+}
+function onKey(e) {
+  const t = e.target;
+  if (editing) {
+    if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+    else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitEdit(); }
+    return;
+  }
+  const typing = t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.isContentEditable);
+  if (e.key === 'Escape') { if (!$('#modal').hidden) $('#modal').hidden = true; else closePop(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const m = { '1': 'browse', '2': 'pick', '3': 'lasso', '4': 'text' }[e.key];
+  if (m && S.name) { e.preventDefault(); setMode(m); }
+}
+window.addEventListener('keydown', onKey);
+window.addEventListener('resize', () => { sizeCanvas(); positionPop(); });
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('#btnOpen').onclick = openViaPicker;
+$('#btnDownload').onclick = download;
+$('#btnUndo').onclick = undoEdit;
+$('#btnPrompt').onclick = openPrompt;
+$('#btnCopy').onclick = copyPrompt;
+$('#btnClose').onclick = () => $('#modal').hidden = true;
+$('#fileInput').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  S.handle = null; await loadText(await f.text(), f.name, f.lastModified);
+  e.target.value = '';
+};
+// 拖拽打开
+const empty = $('#empty');
+window.addEventListener('dragover', e => { e.preventDefault(); empty.classList.add('over'); });
+window.addEventListener('dragleave', e => { if (e.target === empty || !e.relatedTarget) empty.classList.remove('over'); });
+window.addEventListener('drop', async e => {
+  e.preventDefault(); empty.classList.remove('over');
+  const item = [...(e.dataTransfer.items || [])].find(i => i.kind === 'file');
+  if (!item) return;
+  if (item.getAsFileSystemHandle) {
+    try { const h = await item.getAsFileSystemHandle(); if (h && h.kind === 'file') { await loadHandle(h); return; } } catch (x) {}
+  }
+  const f = item.getAsFile(); if (!f) return;
+  S.handle = null; await loadText(await f.text(), f.name, f.lastModified);
+});
+
+let toastT = 0;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+function setStatus(s) { $('#status').textContent = s; }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function cut(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
+
+setMode('pick');
+renderSide();
+</script>
+</body>
+</html>
